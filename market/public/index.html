@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ritrade</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Archivo,sans-serif;background:#fff;color:#101218}
+button,input,select,textarea{font:inherit;min-height:44px;border:2px solid #101218;background:#fff;color:#101218;padding:0 14px}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #ff6a3d;outline-offset:2px}
+header,.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header{padding:16px 4%;border-bottom:3px solid #101218}
+h1,h2,.logo{font-stretch:65%;font-weight:900;margin:0}
+.logo{font-size:28px}
+#q{flex:1 1 240px}
+.yellow{background:#ffd91a;font-weight:800}
+.dark{background:#101218;color:#fff}
+.hero{background:#1636c9;color:#fff;padding:56px 4%;display:flex;flex-wrap:wrap;gap:40px}
+.hero>div:first-child{flex:2 1 420px}
+h1{font-size:clamp(46px,7vw,96px);line-height:.95}
+.note{flex:1 1 260px;background:#ffd91a;color:#101218;padding:24px;transform:rotate(1.5deg);align-self:center}
+.note button{display:block;width:100%;text-align:left;background:none;border:0;border-top:2px dashed #101218;padding:0}
+#cats{display:flex;flex-wrap:wrap;border-bottom:3px solid #101218}
+#cats button{flex:1 1 140px;min-height:68px;border:0;border-right:2px solid #101218;font-weight:800}
+#cats [aria-pressed=true]{background:#101218;color:#fff}
+main{padding:36px 4% 60px}
+main h2{font-size:42px;margin-right:auto}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:26px;margin-top:24px}
+.card{display:block;text-align:left;border:0;border-bottom:3px solid #101218;padding:0 0 12px}
+.card span{display:block}
+.pic{height:220px;display:flex!important;align-items:center;justify-content:center;background:#cfe0ff;font-size:44px;font-weight:900;overflow:hidden}
+.pic img{width:100%;height:100%;object-fit:cover}
+.price{font-size:26px;font-weight:900;margin-top:8px}
+dialog{width:min(520px,94vw);max-height:92vh;border:3px solid #101218;padding:22px}
+dialog::backdrop{background:#000a}
+dialog input,dialog select,dialog textarea{display:block;width:100%;margin-top:10px}
+dialog img{width:100%;margin-top:10px}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 24px;background:#1636c9;color:#fff;text-decoration:none}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">RITRADE</div>
+  <input id="q" type="search" placeholder="Search for a drafter, a lab coat, a cycle" aria-label="Search">
+  <button id="sell" class="yellow">Sell an item</button>
+  <button id="auth" hidden></button>
+</header>
+<section class="hero">
+  <div><h1>Buy it from a senior who opened it once.</h1>
+    <p>Books, drafters, coats and cycles from students on campus. Meet, check it, then pay.</p></div>
+  <div class="note"><h2>Wanted this week</h2>
+    <button data-find="drafter">A drafter for first sem</button>
+    <button data-find="maths">Maths books</button>
+    <button data-find="cycle">Any cycle that still has brakes</button></div>
+</section>
+<nav id="cats" aria-label="Categories"></nav>
+<main>
+  <div class="row"><h2>Fresh on campus</h2>
+    <button id="mineBtn" aria-pressed="false">My listings</button>
+    <select id="sort" aria-label="Sort"><option value="new">Newest</option><option value="low">Lowest price</option></select></div>
+  <p id="status" role="status"></p>
+  <div id="grid"></div>
+</main>
+<dialog id="box"></dialog>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const CATS = ['Everything','Books','Electronics','Lab gear','Cycles','Hostel'];
+const ICONS = {
+  Books:'M8 8h14l2 3 2-3h14v30H26l-2 3-2-3H8z M24 11v30',
+  Electronics:'M13 5h22v38H13z M17 10h14v8H17z M18 25h2 M23 25h2 M28 25h2 M18 31h2 M23 31h2 M28 31h2',
+  'Lab gear':'M18 6l6 6 6-6 10 8-4 8-3-2v22H15V20l-3 2-4-8z M24 12v30',
+  Cycles:'M3 32a8 8 0 1 0 16 0a8 8 0 1 0-16 0 M29 32a8 8 0 1 0 16 0a8 8 0 1 0-16 0 M11 32l8-15h13l5 15 M19 17l6 15 7-15',
+  Hostel:'M14 42h20 M24 42V28 M14 28h20l-5-20H19z'};
+let items = [], cat = 'Everything', mine = false, me = null;
+
+// Preview mode: used only when there is no server, e.g. the file is opened directly
+let demo = false;
+const FAKE = [
+  ['Casio fx-991 calculator',700,'Electronics','Works perfectly, comes with cover.','Ananya','CSE',2],
+  ['DSA book',250,'Books','Some highlighting in chapter 1. Only chapter 1.','Ananya','CSE',2],
+  ['Engineering Maths books',350,'Books','Set of two, pencil marks inside.','Rahul','ISE',3],
+  ['Laptop stand',400,'Electronics','Foldable, barely used.','Rahul','ISE',3],
+  ['Lab coat, size M',200,'Lab gear','Used one semester, washed.','Sneha','Biotech',2],
+  ['Study table lamp',250,'Hostel','LED with three brightness levels.','Sneha','Biotech',2],
+  ['Gear cycle',4500,'Cycles','New brake pads.','Arjun','Civil',4],
+  ['Mini drafter',300,'Lab gear','All screws tight, with bag.','Arjun','Civil',4],
+  ['Arduino starter kit',900,'Electronics','Board, wires and sensors.','Meera','ECE',4],
+  ['Electric kettle',500,'Hostel','Has made a thousand bowls of Maggi.','Meera','ECE',4],
+  ['First year notes',0,'Books','Free for any junior.','Kiran','Mechanical',2],
+  ['Single mattress',800,'Hostel','Clean, pick up from hostel.','Kiran','Mechanical',2]
+].map(([title,price,category,description,name,branch,year], i) =>
+  ({id:i+1, title, price, category, description, images:[], sold:false, own:false, profiles:{name:name+' (demo)', branch, year}}));
+
+function preview(method, url, data) {
+  const id = +url.split('/')[3];
+  if (method === 'GET') return url === '/api/me' ? {me:{approved:true}} : [...FAKE];
+  if (method === 'POST') FAKE.unshift({...data, id:Date.now(), sold:false, own:true, profiles:{name:'You', branch:'Your branch', year:1}});
+  if (method === 'PATCH') FAKE.find(p => p.id === id).sold = data.sold;
+  if (method === 'DELETE') FAKE.splice(FAKE.findIndex(p => p.id === id), 1);
+  return {};
+}
+
+async function call(method, url, data) {
+  if (demo) return preview(method, url, data);
+  const r = await fetch(url, {method, headers: data ? {'Content-Type':'application/json'} : {}, body: data && JSON.stringify(data)});
+  const out = await r.json();
+  if (!r.ok) throw new Error(out.error);
+  return out;
+}
+
+async function load() {
+  items = [];
+  try { me = (await call('GET', '/api/me')).me; }
+  catch { demo = true; me = {approved:true}; }
+  try {
+    $('#auth').hidden = demo;
+    $('#auth').textContent = me ? 'Log out' : 'Log in';
+    if (!me) return render('Log in to see listings.');
+    items = await call('GET', '/api/listings');
+    render();
+  } catch (x) { render('Something went wrong: ' + x.message); }
+}
+
+function visible() {
+  const words = $('#q').value.toLowerCase().split(/\s+/);
+  const list = items.filter(p =>
+    (mine ? p.own : !p.sold) &&
+    (cat === 'Everything' || p.category === cat) &&
+    words.every(w => (p.title + ' ' + p.description + ' ' + p.category).toLowerCase().includes(w)));
+  return $('#sort').value === 'low' ? list.sort((a,b) => a.price - b.price) : list;
+}
+const cost = n => n ? '₹' + n.toLocaleString('en-IN') : 'Free';
+
+function render(msg) {
+  $('#cats').innerHTML = CATS.map(c => `<button aria-pressed="${c===cat}">${c}</button>`).join('');
+  const list = visible();
+  $('#status').textContent = msg || (list.length ? (demo ? 'Preview with fake data. Nothing you post here is saved.' : '') : 'Nothing here yet. Try another search or list something.');
+  $('#grid').innerHTML = list.map(p => `<button class="card" data-id="${p.id}">
+    <span class="pic">${p.images[0] ? `<img src="${esc(p.images[0])}" alt="">` : `<svg aria-hidden="true" width="120" height="120" viewBox="0 0 48 48" fill="none" stroke="#101218" stroke-width="2"><path d="${ICONS[p.category] || ''}"/></svg>`}</span>
+    <span class="price">${cost(p.price)}${p.sold ? ' (sold)' : ''}</span>
+    <span><b>${esc(p.title)}</b></span><span>${esc(p.profiles.name)}</span></button>`).join('');
+}
+
+function open(html) {
+  const d = $('#box');
+  d.innerHTML = html + '<p id="err" role="status"></p><button type="button" id="close">Close</button>';
+  $('#close').onclick = () => d.close();
+  if (!d.open) d.showModal();
+}
+
+function details(p) {
+  const s = p.profiles, own = p.own;
+  open(`<h2>${esc(p.title)}</h2><p class="price">${cost(p.price)}</p>
+    ${p.images.map(u => `<img src="${esc(u)}" alt="${esc(p.title)}">`).join('')}
+    <p>${esc(p.description)}</p><p><b>${esc(s.name)}</b></p>
+    <div class="row">${s.phone ? `<a class="btn" href="tel:+91${esc(s.phone)}">Call ${esc(s.phone)}</a>
+      <a class="btn" target="_blank" rel="noopener" href="https://wa.me/91${esc(s.phone)}">WhatsApp</a>` : '<span>Arrange a campus meetup to check the item.</span>'}
+      ${own ? `<button id="sold">${p.sold ? 'Mark available' : 'Mark sold'}</button><button id="del">Delete</button>` : ''}</div>`);
+  if (!own) return;
+  $('#sold').onclick = () => change(p, {sold: !p.sold});
+  $('#del').onclick = e => e.target.dataset.sure ? change(p, null) : (e.target.dataset.sure = 1, e.target.textContent = 'Tap again to delete');
+}
+
+async function change(p, patch) {
+  try {
+    await call(patch ? 'PATCH' : 'DELETE', '/api/listings/' + p.id, patch || undefined);
+    $('#box').close(); load();
+  } catch (x) { $('#err').textContent = x.message; }
+}
+
+// shrink photos so uploads stay small
+async function shrink(file) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = bmp.width * k; c.height = bmp.height * k;
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', .75));
+}
+const dataUrl = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+
+function onSubmit(fn) {
+  $('#box form').onsubmit = async e => {
+    e.preventDefault();
+    const btn = e.target.querySelector('.yellow'); btn.disabled = true;
+    try { await fn(new FormData(e.target)); }
+    catch (x) { $('#err').textContent = 'That did not work: ' + x.message; btn.disabled = false; }
+  };
+}
+
+function sellForm() {
+  if (!me) return loginForm();
+  open(`<h2>List your item</h2><form>
+    <input name="title" placeholder="Item name" required maxlength="60">
+    <input name="price" type="number" min="0" placeholder="Price in ₹ (0 if free)" required>
+    <select name="category" aria-label="Category">${CATS.slice(1).map(c => `<option>${c}</option>`).join('')}</select>
+    <textarea name="description" placeholder="Condition and details" required maxlength="400"></textarea>
+    <label>Photos (up to 3)<input name="photos" type="file" accept="image/*" multiple></label>
+    <button class="yellow">Post item</button></form>`);
+  onSubmit(async f => {
+    const files = f.getAll('photos').filter(x => x.size).slice(0, 3);
+    const row = {title:f.get('title'), price:+f.get('price'), category:f.get('category'), description:f.get('description'), images:[]};
+    for (const file of files) row.images.push(await dataUrl(await shrink(file)));
+    await call('POST', '/api/listings', row);
+    $('#box').close(); cat = 'Everything'; $('#q').value = ''; load();
+  });
+}
+
+function loginForm() {
+  open(`<h2>Log in</h2><form>
+    <input name="name" placeholder="Name" required>
+    <input name="password" type="password" placeholder="Password" required>
+    <button class="yellow">Log in</button></form>
+    <button type="button" id="new">New here? Register</button>`);
+  $('#new').onclick = registerForm;
+  onSubmit(async f => { await call('POST', '/api/login', Object.fromEntries(f)); $('#box').close(); load(); });
+}
+
+function registerForm() {
+  open(`<h2>Register</h2><form>
+    <input name="name" placeholder="Name" required maxlength="40">
+    <input name="password" type="password" minlength="8" placeholder="New password (8+ characters)" required>
+    <p>Use a name that isn’t already registered. This demo does not verify student status or offer password recovery.</p>
+    <button class="yellow">Create account</button></form>`);
+  onSubmit(async f => { await call('POST', '/api/register', Object.fromEntries(f)); $('#box').close(); load(); });
+}
+
+$('#q').oninput = $('#sort').onchange = () => render();
+$('#cats').onclick = e => { if (e.target.matches('button')) { cat = e.target.textContent; render(); } };
+document.querySelectorAll('[data-find]').forEach(b => b.onclick = () => { $('#q').value = b.dataset.find; cat = 'Everything'; render(); $('main').scrollIntoView(); });
+$('#mineBtn').onclick = e => { mine = !mine; e.target.setAttribute('aria-pressed', mine); e.target.className = mine ? 'dark' : ''; render(); };
+$('#grid').onclick = e => { const c = e.target.closest('[data-id]'); if (c) details(items.find(p => String(p.id) === c.dataset.id)); };
+$('#sell').onclick = sellForm;
+$('#auth').onclick = async () => {
+  if (!me) return loginForm();
+  await call('POST', '/api/logout', {}); load();
+};
+load();
+</script>
+</body>
+</html>
